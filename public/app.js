@@ -1,36 +1,18 @@
 document.getElementById("year").textContent = new Date().getFullYear();
-
-async function loadSocialGallery() {
-  const gallery = document.getElementById("social-gallery");
-  const note = document.getElementById("social-note");
-  try {
-    const response = await fetch("/api/social-feed", { headers: { "Accept": "application/json" } });
-    const payload = await response.json();
-    if (!response.ok || !Array.isArray(payload.items) || payload.items.length === 0) {
-      gallery.innerHTML = '<p class="gallery-state">Our latest creations will appear here once social accounts are connected.</p>';
-      if (payload.message) note.textContent = payload.message;
-      return;
-    }
-    gallery.replaceChildren();
-    for (const item of payload.items) {
-      if (!item.media_url) continue;
-      const link = document.createElement("a");
-      link.className = "social-card";
-      link.href = item.permalink || "#social";
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      const media = item.media_type === "VIDEO" ? document.createElement("video") : document.createElement("img");
-      media.src = item.media_type === "VIDEO" && item.thumbnail_url ? item.thumbnail_url : item.media_url;
-      media.alt = item.caption || "Still frame creation";
-      if (media.tagName === "VIDEO") { media.controls = true; media.preload = "none"; }
-      link.append(media);
-      const label = document.createElement("span");
-      label.textContent = (item.source || "Social") + (item.caption ? " · " + item.caption.slice(0, 85) : "");
-      link.append(label);
-      gallery.append(link);
-    }
-  } catch {
-    gallery.innerHTML = '<p class="gallery-state">Social gallery is temporarily unavailable.</p>';
-  }
-}
-loadSocialGallery();
+const upload=document.getElementById("photo-upload"), canvas=document.getElementById("collage-canvas"), ctx=canvas.getContext("2d");
+const sizeOptions={"4 × 6 inches":[600,900],"5 × 7 inches":[750,1050],"A4 (210 × 297 mm)":[794,1123],"12 × 18 inches":[900,1350]};
+let selectedSize="12 × 18 inches",finish="Natural wood",layout="auto",images=[];
+function setSize(value){selectedSize=value;const dims=sizeOptions[value];canvas.width=dims[0];canvas.height=dims[1];document.getElementById("preview-size").textContent=value;document.querySelectorAll("[data-size]").forEach(b=>b.classList.toggle("active",b.dataset.size===value));document.querySelectorAll(".size-card").forEach(b=>b.classList.toggle("selected",b.dataset.size===value));drawCollage();}
+document.querySelectorAll("#size-choices [data-size]").forEach(b=>b.addEventListener("click",()=>setSize(b.dataset.size)));
+document.querySelectorAll(".size-card").forEach(b=>b.addEventListener("click",()=>{setSize(b.dataset.size);document.getElementById("studio").scrollIntoView({behavior:"smooth"});}));
+document.querySelectorAll(".finish").forEach(b=>b.addEventListener("click",()=>{finish=b.dataset.finish;document.querySelectorAll(".finish").forEach(x=>x.classList.toggle("active",x===b));const p=document.getElementById("frame-preview");p.className="frame-preview "+({ "Natural wood":"natural","Black":"black","White":"white","Gold":"gold"}[finish]);document.getElementById("preview-finish").textContent=finish+" frame";}));
+document.querySelectorAll(".layout-choice").forEach(b=>b.addEventListener("click",()=>{layout=b.dataset.layout;document.querySelectorAll(".layout-choice").forEach(x=>x.classList.toggle("active",x===b));drawCollage();}));
+upload.addEventListener("change",()=>{images.forEach(x=>URL.revokeObjectURL(x.url));images=[];const files=[...upload.files].filter(f=>f.type.startsWith("image/")).slice(0,12);for(const file of files){const img=new Image();const url=URL.createObjectURL(file);img.onload=()=>drawCollage();img.src=url;images.push({img,url,name:file.name});}document.getElementById("upload-count").textContent=files.length?files.length+" photo(s) selected. Maximum 12 photos.":"No photos selected yet.";document.getElementById("preview-photos").textContent=files.length+" photo(s)";document.getElementById("empty-preview").style.display=files.length?"none":"flex";drawCollage();});
+function cover(img,x,y,w,h){const scale=Math.max(w/img.width,h/img.height),sw=w/scale,sh=h/scale,sx=(img.width-sw)/2,sy=(img.height-sh)/2;ctx.drawImage(img,sx,sy,sw,sh,x,y,w,h);}
+function drawCollage(){const w=canvas.width,h=canvas.height;ctx.fillStyle="#eee9e1";ctx.fillRect(0,0,w,h);if(!images.length){document.getElementById("empty-preview").style.display="flex";return;}document.getElementById("empty-preview").style.display="none";const gap=Math.max(5,Math.round(w*.012)),n=images.length;let boxes=[];
+if(layout==="hero"&&n>1){boxes.push({x:0,y:0,w:w*.66-gap/2,h:h});const rest=n-1;for(let i=0;i<rest;i++){const rh=h/rest;boxes.push({x:w*.66+gap/2,y:i*rh+gap/2,w:w*.34-gap/2,h:rh-gap});}}
+else {const cols=layout==="auto"?Math.ceil(Math.sqrt(n*h/w)):Math.ceil(Math.sqrt(n));const rows=Math.ceil(n/cols);for(let i=0;i<n;i++){const col=i%cols,row=Math.floor(i/cols);boxes.push({x:col*w/cols+gap/2,y:row*h/rows+gap/2,w:w/cols-gap,h:h/rows-gap});}}
+boxes.forEach((b,i)=>{ctx.save();ctx.beginPath();ctx.rect(b.x,b.y,b.w,b.h);ctx.clip();cover(images[i].img,b.x,b.y,b.w,b.h);ctx.restore();});}
+document.getElementById("order-whatsapp").addEventListener("click",()=>{if(!images.length){alert("Please upload at least one photo before continuing.");return;}const note=document.getElementById("order-note").value.trim();const msg="Hello Still! I would like to order a custom photo frame.\nSize: "+selectedSize+"\nFrame finish: "+finish+"\nCollage layout: "+layout+"\nPhotos selected: "+images.length+"\nPersonalisation: "+(note||"None")+"\nPlease guide me with pricing and order confirmation. I will share my original photos/design for production.";window.open("https://wa.me/918927680255?text="+encodeURIComponent(msg),"_blank","noopener");});
+async function loadSocialGallery(){const gallery=document.getElementById("social-gallery");try{const r=await fetch("/api/social-feed");const data=await r.json();if(!r.ok||!Array.isArray(data.items)||!data.items.length){gallery.innerHTML='<p class="gallery-state">Live Instagram and Facebook posts will appear after Meta API credentials are configured.</p>';return;}gallery.replaceChildren();for(const item of data.items){if(!item.media_url)continue;const a=document.createElement("a");a.href=item.permalink||"#social";a.target="_blank";a.rel="noopener";const img=document.createElement("img");img.src=item.thumbnail_url||item.media_url;img.alt=item.caption||"Still frame creation";img.loading="lazy";a.append(img);gallery.append(a);}}catch{gallery.innerHTML='<p class="gallery-state">Social gallery will be available after Meta connection.</p>';}}
+setSize(selectedSize);loadSocialGallery();
